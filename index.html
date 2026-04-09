@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced IPL Dashboard</title>
+    <!-- Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg-deep: #050510;
+            --surface: rgba(20, 25, 45, 0.65);
+            --border: rgba(255, 255, 255, 0.08);
+            --text-main: #FFFFFF;
+            --text-muted: #8B94AD;
+            --accent-primary: #FFCB05; /* Yellow */
+            --accent-secondary: #004BA0; /* Blue */
+            --live-red: #FF3B30;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-deep);
+            color: var(--text-main);
+            overflow: hidden; 
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Generated Toon Background */
+        .bg-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: url('assets/bg.png') center/cover no-repeat;
+            opacity: 0.15;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Ambient Glow Behind Content */
+        .bg-glow {
+            position: absolute; width: 600px; height: 600px;
+            background: radial-gradient(circle, rgba(255,203,5,0.05) 0%, transparent 70%);
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: -1; pointer-events: none;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: 260px;
+            background: rgba(10, 12, 25, 0.85);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            padding: 40px 0;
+            z-index: 10;
+        }
+
+        .brand {
+            font-size: 26px;
+            font-weight: 900;
+            text-align: center;
+            margin-bottom: 50px;
+            background: linear-gradient(135deg, var(--accent-primary), #fff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
+        .nav-item {
+            padding: 16px 30px;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-left: 4px solid transparent;
+            font-size: 15px;
+        }
+
+        .nav-item:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.05);
+            padding-left: 35px;
+        }
+
+        .nav-item.active {
+            color: #fff;
+            background: linear-gradient(90deg, rgba(255,203,5,0.1) 0%, transparent 100%);
+            border-left-color: var(--accent-primary);
+        }
+
+        /* Main Content Area */
+        .main-content {
+            flex: 1;
+            padding: 40px 50px;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .view-section {
+            display: none;
+            animation: fadeIn 0.5s cubic-bezier(0.1, 0.8, 0.2, 1);
+        }
+        .view-section.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Elevated Glass Card */
+        .glass-card {
+            background: var(--surface);
+            backdrop-filter: blur(25px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+            transition: transform 0.4s cubic-bezier(0.1, 0.8, 0.2, 1), box-shadow 0.4s ease, border-color 0.4s ease;
+            position: relative;
+        }
+        
+        .glass-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        /* --- Live View Styles --- */
+        .live-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        
+        .score-hero {
+            text-align: center;
+            margin-bottom: 25px;
+            position: relative;
+        }
+
+        .main-score {
+            font-size: 80px;
+            font-weight: 900;
+            line-height: 1;
+            margin: 15px 0;
+            background: linear-gradient(135deg, #FFF, #B0B9D1);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .stats-row {
+            display: flex; justify-content: space-between;
+            border-top: 1px solid rgba(255,255,255,0.05); margin-top: 25px; padding-top: 25px;
+        }
+
+        /* Timeline */
+        .balls-row { display: flex; justify-content: center; gap: 8px; margin-top: 15px; }
+        .ball {
+            width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px; font-weight: 800;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .ball.w { background: rgba(255,59,48,0.15); color: #FF6B6B; border-color: rgba(255,59,48,0.3); }
+        .ball.boundary { background: rgba(0,200,83,0.15); color: #4CAF50; border-color: rgba(0,200,83,0.3); }
+
+        /* --- Players View Styles (Trading Card Style) --- */
+        .players-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 30px;
+        }
+        .player-card {
+            padding: 30px;
+            background: linear-gradient(145deg, rgba(25, 30, 50, 0.8) 0%, rgba(10, 12, 25, 0.95) 100%);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 24px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s ease;
+        }
+        .player-card::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 5px;
+            background: linear-gradient(90deg, #FFCB05, #FF5E00);
+            opacity: 0.8;
+        }
+        .player-card:hover {
+            transform: translateY(-10px) scale(1.02);
+            box-shadow: 0 30px 60px rgba(0,0,0,0.8);
+        }
+        .player-card:hover::before { opacity: 1; box-shadow: 0 0 20px rgba(255,203,5,0.5); }
+        
+        .player-card h3 { font-size: 26px; font-weight: 800; margin-bottom: 5px; letter-spacing: -0.5px; }
+        .player-card p { color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 25px; }
+        
+        .stat-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 15px;
+        }
+        .stat-box { 
+            background: rgba(0,0,0,0.4); padding: 15px; border-radius: 12px; text-align: center; 
+            border: 1px solid rgba(255,255,255,0.03);
+        }
+        .stat-box span { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .stat-box strong { font-size: 26px; font-weight: 900; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.5); font-variant-numeric: tabular-nums; }
+
+        /* --- Standings View Styles --- */
+        .table-container { overflow-x: auto; margin-bottom: 30px; padding: 10px; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0 8px; text-align: left; }
+        th { padding: 0 20px 10px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: 1px;}
+        td { padding: 20px; font-weight: 600; background: rgba(255,255,255,0.02); }
+        
+        /* Rounded row edges */
+        tr td:first-child { border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
+        tr td:last-child { border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+        
+        tr:hover td { background: rgba(255,255,255,0.06); cursor: default; }
+        
+        .team-cell { display: flex; align-items: center; gap: 15px; font-weight: 800; font-size: 16px; }
+        
+        /* Color Indicator block */
+        .color-block {
+            width: 28px; height: 28px; border-radius: 6px;
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.3), 0 5px 15px rgba(0,0,0,0.5);
+            transition: transform 0.3s ease;
+        }
+        tr:hover .color-block { transform: scale(1.1); }
+
+        /* Helpers */
+        .flash { animation: flashText 0.4s ease-out; }
+        @keyframes flashText { 0% { opacity: 0.3; transform: scale(0.95); } 100% { opacity: 1; transform: scale(1); } }
+        
+        .live-pulse {
+            display: inline-block; width: 10px; height: 10px; background: var(--live-red);
+            border-radius: 50%; box-shadow: 0 0 15px var(--live-red);
+            animation: pulseFade 1.2s infinite; margin-right: 12px;
+        }
+        @keyframes pulseFade { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.8); } 100% { opacity: 1; transform: scale(1); } }
+
+        h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+
+        /* --- Responsive Mobile Layout --- */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            
+            /* Convert Sidebar to Bottom Navigation */
+            .sidebar { 
+                width: 100%; height: 75px; padding: 0; flex-direction: row; 
+                justify-content: space-around; align-items: center; 
+                position: fixed; bottom: 0; left: 0; border-right: none; 
+                border-top: 1px solid var(--border); z-index: 100;
+                background: rgba(10, 12, 25, 0.95);
+            }
+            .brand { display: none; }
+            .nav-item { 
+                padding: 10px; flex: 1; justify-content: center; font-size: 11px;
+                flex-direction: column; gap: 4px; border-left: none; border-bottom: 3px solid transparent;
+            }
+            .nav-item:hover { padding-left: 10px; background: transparent; }
+            .nav-item.active { 
+                border-left-color: transparent; border-bottom-color: var(--accent-primary);
+                background: linear-gradient(0deg, rgba(255,203,5,0.1) 0%, transparent 100%);
+            }
+
+            /* Adjust Main Content Area */
+            .main-content { padding: 20px 15px 95px 15px; } /* Bottom padding accounting for nav */
+            .live-grid, .players-grid { grid-template-columns: 1fr; gap: 20px; }
+            
+            /* Typography Scaling */
+            .main-score { font-size: 56px; }
+            h2 { font-size: 22px; margin-bottom: 20px !important; }
+            .glass-card { padding: 20px; }
+            
+            /* Fluid Table Scroll */
+            .table-container { margin: 0 -15px; padding: 0; border-radius: 0; border-left: none; border-right: none;}
+            td, th { padding: 12px; font-size: 13px; }
+            .team-cell { font-size: 14px; }
+        }
+
+    </style>
+</head>
+<body>
+    <div class="bg-layer"></div>
+    <div class="bg-glow"></div>
+
+    <aside class="sidebar">
+        <div class="brand">IPL Dashboard</div>
+        <div class="nav-item active" onclick="switchTab('live')">📸 Live Match</div>
+        <div class="nav-item" onclick="switchTab('players')">👤 Player Stats</div>
+        <div class="nav-item" onclick="switchTab('standings')">🏆 Points Table</div>
+    </aside>
+
+    <main class="main-content">
+        
+        <!-- ================= LIVE VIEW ================= -->
+        <section id="view-live" class="view-section active">
+            <h2 style="margin-bottom: 30px;"><span class="live-pulse"></span>Live Action</h2>
+            <div class="live-grid">
+                
+                <!-- Scorecard -->
+                <div class="glass-card">
+                    <div class="score-hero">
+                        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 2px; font-weight: 700;" id="venue-text">Loading...</div>
+                        <div class="main-score" id="main-score">--/--</div>
+                        <div style="font-size: 22px; font-weight: 700; color: #A0ABC0;" id="overs-text">Over --</div>
+                    </div>
+                    
+                    <div class="stats-row">
+                        <div style="flex: 1;">
+                            <h4 style="color:var(--text-muted); font-size:11px; margin-bottom:12px; letter-spacing: 1px;">BATSMEN</h4>
+                            <div id="batsmen-list"></div>
+                        </div>
+                        <div style="flex: 1; border-left: 1px solid rgba(255,255,255,0.05); padding-left: 25px;">
+                            <h4 style="color:var(--text-muted); font-size:11px; margin-bottom:12px; letter-spacing: 1px;">BOWLER</h4>
+                            <div id="bowler-info"></div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 30px; text-align: center;">
+                        <h4 style="color:var(--text-muted); font-size:11px; letter-spacing: 1px; margin-bottom: 10px;">RECENT DELIVERIES</h4>
+                        <div class="balls-row" id="recent-balls"></div>
+                    </div>
+                </div>
+
+                <!-- Worm Chart -->
+                <div class="glass-card">
+                    <h3 style="margin-bottom: 25px; font-size: 18px; font-weight: 700;">Innings Run Flow</h3>
+                    <canvas id="wormChart" width="400" height="300"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PLAYERS VIEW ================= -->
+        <section id="view-players" class="view-section">
+            <h2 style="margin-bottom: 30px;">Top Performers (Infographics)</h2>
+            <div class="players-grid" id="players-container">
+                <!-- Injected via JS -->
+            </div>
+        </section>
+
+        <!-- ================= STANDINGS VIEW ================= -->
+        <section id="view-standings" class="view-section">
+            <h2 style="margin-bottom: 30px;">Live Points Table & Standings</h2>
+            
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Team</th>
+                            <th>P</th>
+                            <th>W</th>
+                            <th>L</th>
+                            <th>NRR</th>
+                            <th>Pts</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body">
+                        <!-- Injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="glass-card" style="height: 400px; padding: 40px;">
+                <canvas id="standingsChart"></canvas>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- Navigation Logic ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+
+            document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+            document.getElementById(`view-${tabId}`).classList.add('active');
+
+            if(tabId === 'players') fetchPlayers();
+            if(tabId === 'standings') fetchStandings();
+        }
+
+        // --- Team Core Colors Dictionary ---
+        const TEAM_COLORS = {
+            'CSK': '#F9CD05', // Yellow
+            'MI':  '#004BA0', // Blue
+            'RCB': '#EA1A2A', // Red
+            'RR':  '#EA1E63', // Pink
+            'SRH': '#F26522', // Orange
+            'LSG': '#179CEB', // Light Blue
+            'DC':  '#00008B', // Dark Blue
+            'PBKS':'#DD1F2D', // Red/Silver
+            'GT':  '#1B2133', // Dark Slate
+            'KKR': '#3A225D'  // Purple
+        };
+
+        // --- Chart.js Setup ---
+        Chart.defaults.color = '#8B94AD';
+        Chart.defaults.font.family = 'Inter';
+
+        let wormChartInstance = null;
+        const ctxWorm = document.getElementById('wormChart').getContext('2d');
+        
+        // Setup gradient for Worm Chart
+        const wormGradient = ctxWorm.createLinearGradient(0, 0, 0, 300);
+        wormGradient.addColorStop(0, 'rgba(255, 203, 5, 0.4)');
+        wormGradient.addColorStop(1, 'rgba(255, 203, 5, 0.01)');
+
+        let standingsChartInstance = null;
+        const ctxStandings = document.getElementById('standingsChart').getContext('2d');
+
+        function updateWormChart(chartData) {
+            let cumSum = 0;
+            const wormData = chartData.runsPerOver.map(r => { cumSum += r; return cumSum; });
+
+            if (!wormChartInstance) {
+                wormChartInstance = new Chart(ctxWorm, {
+                    type: 'line',
+                    data: {
+                        labels: chartData.labels,
+                        datasets: [{
+                            label: 'Runs',
+                            data: wormData,
+                            borderColor: '#FFCB05',
+                            backgroundColor: wormGradient,
+                            borderWidth: 4,
+                            pointBackgroundColor: '#fff',
+                            pointBorderColor: '#FFCB05',
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } },
+                            x: { grid: { display: false } }
+                        },
+                        animation: { duration: 600, easing: 'easeOutQuart' }
+                    }
+                });
+            } else {
+                wormChartInstance.data.labels = chartData.labels;
+                wormChartInstance.data.datasets[0].data = wormData;
+                wormChartInstance.update('none'); 
+            }
+        }
+
+        function renderStandingsChart(teams) {
+            const labels = teams.map(t => t.team);
+            const pts = teams.map(t => t.pts);
+            
+            // Map the colors dynamically based on array layout
+            const bgColors = teams.map(t => TEAM_COLORS[t.team] || '#8B94AD');
+
+            if(!standingsChartInstance) {
+                standingsChartInstance = new Chart(ctxStandings, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Points',
+                            data: pts,
+                            backgroundColor: bgColors,
+                            borderRadius: 8,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { 
+                            y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } },
+                            x: { grid: { display: false }, ticks: { font: { weight: 'bold' } } }
+                        },
+                        animation: { duration: 1000, easing: 'easeOutQuart' }
+                    }
+                });
+            }
+        }
+
+        // --- Data Fetching Logic ---
+        const API_BASE = '/api';
+
+        async function fetchLiveScore() {
+            try {
+                const res = await fetch(`${API_BASE}/live-score`);
+                const data = await res.json();
+
+                document.getElementById('venue-text').innerText = data.match.venue;
+                
+                const scoreStr = `${data.scoreSummary.runs}/${data.scoreSummary.wickets}`;
+                const elScore = document.getElementById('main-score');
+                if(elScore.innerText !== scoreStr) {
+                    elScore.innerText = scoreStr;
+                    elScore.classList.remove('flash'); void elScore.offsetWidth; elScore.classList.add('flash');
+                }
+                
+                document.getElementById('overs-text').innerText = `Over ${data.scoreSummary.overs} • CRR: ${data.scoreSummary.currentRunRate}`;
+
+                document.getElementById('batsmen-list').innerHTML = data.activeBatsmen.map(b => `
+                    <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-weight:600; font-size:15px; color: ${b.isStriker ? '#FFCB05' : '#fff'}; filter: ${b.isStriker ? 'drop-shadow(0 0 5px rgba(255,203,5,0.3))' : 'none'}">
+                        <span>${b.name} ${b.isStriker ? '*' : ''}</span>
+                        <span style="font-weight:800">${b.runs} <span style="font-size:12px; color:var(--text-muted); font-weight:500;">(${b.balls})</span></span>
+                    </div>
+                `).join('');
+
+                const bw = data.activeBowler;
+                document.getElementById('bowler-info').innerHTML = `
+                    <div style="font-weight:600; font-size:15px; margin-bottom:5px;">${bw.name}</div>
+                    <div style="color:var(--text-muted); font-size:15px; font-weight:700;">
+                        ${bw.wickets}-${bw.runsConceded} <span style="font-size:12px; font-weight:500;">(${bw.overs})</span>
+                    </div>
+                `;
+
+                document.getElementById('recent-balls').innerHTML = data.recentDeliveries.map(ball => {
+                    let cls = 'ball';
+                    if(ball === 'W') cls += ' w';
+                    if(ball === '4' || ball === '6') cls += ' boundary';
+                    return `<div class="${cls}">${ball}</div>`;
+                }).join('');
+
+                updateWormChart(data.chartData);
+
+            } catch (e) {
+                console.error("Live Score error:", e);
+            }
+        }
+
+        async function fetchPlayers() {
+            try {
+                const res = await fetch(`${API_BASE}/players`);
+                const players = await res.json();
+                
+                document.getElementById('players-container').innerHTML = players.map(p => {
+                    const tColor = TEAM_COLORS[p.team] || '#FFCB05';
+                    return `
+                    <div class="player-card">
+                        <div style="position:absolute; top:-20px; right:-20px; font-size:120px; opacity:0.03; font-weight:900;">${p.team}</div>
+                        <h3>${p.name}</h3>
+                        <p><span style="color:${tColor}; font-weight:800">${p.team}</span> • ${p.role}</p>
+                        <div class="stat-grid">
+                            ${p.runs ? `<div class="stat-box"><span>Runs</span><strong>${p.runs}</strong></div>` : ''}
+                            ${p.wickets ? `<div class="stat-box"><span>Wickets</span><strong>${p.wickets}</strong></div>` : ''}
+                            <div class="stat-box"><span>Strike Rate</span><strong>${p.strikeRate}</strong></div>
+                            ${p.highScore ? `<div class="stat-box"><span>High Score</span><strong>${p.highScore}</strong></div>` : ''}
+                            ${p.economy ? `<div class="stat-box"><span>Economy</span><strong>${p.economy}</strong></div>` : ''}
+                        </div>
+                    </div>
+                `}).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        async function fetchStandings() {
+            try {
+                const res = await fetch(`${API_BASE}/standings`);
+                const teams = await res.json();
+                
+                document.getElementById('table-body').innerHTML = teams.map(t => {
+                    const tColor = TEAM_COLORS[t.team] || '#8B94AD';
+                    return `
+                    <tr>
+                        <td class="team-cell">
+                            <div class="color-block" style="background: linear-gradient(135deg, ${tColor}, ${tColor}99);"></div>
+                            ${t.team}
+                        </td>
+                        <td>${t.played}</td>
+                        <td>${t.won}</td>
+                        <td>${t.lost}</td>
+                        <td style="${t.nrr.startsWith('+') ? 'color:#4CAF50' : 'color:#FF3B30'}">${t.nrr}</td>
+                        <td style="font-size:20px; font-weight:900; color:#fff;">${t.pts}</td>
+                    </tr>
+                `}).join('');
+
+                renderStandingsChart(teams);
+            } catch (e) { console.error(e); }
+        }
+
+        fetchLiveScore();
+        setInterval(fetchLiveScore, 3000); 
+        fetchPlayers();
+        fetchStandings();
+
+    </script>
+</body>
+</html>
